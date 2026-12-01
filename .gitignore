@@ -1,0 +1,8 @@
+# your data: never commit
+*.zip
+/ids*.json
+bivod-progress-*.json
+bivod-backup-*.json
+bivod-leftovers-*.json
+# test browser output
+.playwright-mcp/

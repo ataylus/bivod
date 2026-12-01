@@ -1,0 +1,31 @@
+<!doctype html><meta charset="utf-8"><title>Bivod browser test</title>
+<body>
+<script>
+  // fake Discord: logged-in user + token in storage, fetch recorded instead of sent
+  localStorage.setItem('token', JSON.stringify('FAKE-TOKEN'));
+  localStorage.setItem('user_id_cache', JSON.stringify('100000000000000001'));
+  const fresh = location.search.includes('fresh');
+  if (fresh) for (const k of Object.keys(localStorage)) if (/^(message-wiper|bivod-)/.test(k)) localStorage.removeItem(k);
+  // test runs must not drop backup files into the real Downloads folder; add ?backups to test them
+  if (!location.search.includes('backups')) localStorage.setItem('bivod-prefs-v1', JSON.stringify({ backups: false, told: true }));
+  window.offline = false;
+  window.calls = []; const gone = new Set();
+  window.fetch = async (url, init) => {
+    if (window.offline) throw new TypeError('Failed to fetch');
+    calls.push({ url, method: init.method, auth: init.headers.Authorization });
+    if (url.includes('/channels/200000000000000002/')) return new Response(JSON.stringify({ code: 50001 }), { status: 403 });
+    if (url.includes('/channels/2000000000000001')) return new Response(JSON.stringify({ code: 50001 }), { status: 403 });
+    if (url.includes('/channels/200000000000000005/')) return new Response(JSON.stringify({ code: 99999 }), { status: 400 });
+    await new Promise(r => setTimeout(r, 40));
+    if (gone.has(url)) return new Response(JSON.stringify({ code: 10008 }), { status: 404 });
+    gone.add(url);
+    return new Response(null, { status: 204 });
+  };
+  // Bivod sends requests through its hidden iframe: give every iframe the same fake fetch, so nothing reaches discord.com
+  const cw = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentWindow');
+  Object.defineProperty(HTMLIFrameElement.prototype, 'contentWindow', { get() { const w = cw.get.call(this); if (w && w.fetch !== window.fetch) w.fetch = window.fetch; return w; } });
+  // load Bivod only after a fresh start's database delete has finished (a pending delete would fire on unload)
+  const load = () => document.body.append(Object.assign(document.createElement('script'), { src: '../bivod.js' }));
+  if (fresh) { const d = indexedDB.deleteDatabase('bivod'); d.onsuccess = d.onerror = d.onblocked = load; } else addEventListener('DOMContentLoaded', load);
+</script>
+</body>
